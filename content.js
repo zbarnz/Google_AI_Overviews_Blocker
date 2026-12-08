@@ -24,7 +24,8 @@ const DOM_SELECTORS = {
   MAIN_BODY: "div#rcnt",
   MAIN_BODY_MOBILE: "div#center_col",
   HEADER_TABS: "div#hdtb-sc > div",
-  MAIN_ELEMENT: '[role="main"]',
+  SLIM_APPBAR: "div#slim_appbar",
+  MAIN_ELEMENT: '[role="main"]',z
   TABS_LIST: '[role="list"]',
   // People Also Ask section (data-initq holds the search) and its questions
   PEOPLE_ALSO_ASK: "[data-initq], div.related-question-pair",
@@ -251,6 +252,9 @@ const observer = new MutationObserver(() => {
   const headerTabs = document.querySelector(DOM_SELECTORS.HEADER_TABS);
   if (headerTabs) headerTabs.style.paddingBottom = CSS_VALUES.HEADER_PADDING;
 
+  const slimAppbar = document.querySelector(DOM_SELECTORS.SLIM_APPBAR);
+  if (slimAppbar) slimAppbar.style.display = CSS_VALUES.HIDDEN;
+  
   // For debugging
   // console.log([...mainBody?.querySelectorAll('h1, h2')].map(e => { return { text: e.innerText, obj: e }}));
   const mainElement = document.querySelector(DOM_SELECTORS.MAIN_ELEMENT);
