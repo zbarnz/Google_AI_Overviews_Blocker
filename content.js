@@ -26,6 +26,13 @@ const DOM_SELECTORS = {
   HEADER_TABS: "div#hdtb-sc > div",
   MAIN_ELEMENT: '[role="main"]',
   TABS_LIST: '[role="list"]',
+  // AI Mode's left-hand sidebar (a descriptive class, not a generated one). It also
+  // holds the Search settings menu, whose links are matched by where they point
+  AI_MODE_SIDEBAR: ".aim-lhs-panel-container",
+  SETTINGS_LINK:
+    'a[href*="/preferences"], a[href*="myactivity.google.com"], a[href*="/search-personalization"]',
+  CONTROL: 'a[href], button, [role="button"]',
+  MENU_BUTTON: "[aria-expanded], [aria-haspopup]",
   // Result title links, and the spelling correction links: "Did you mean" and
   // "These are results for" link with spell=1, "Search instead for" with nfpr=1
   NON_AI_CONTENT: 'a[href] h3, a[href*="spell=1"], a[href*="nfpr=1"]',
@@ -258,6 +265,38 @@ const getAiModeTabs = () => {
   return [...tabs];
 };
 
+const holdsSettings = (el) =>
+  el.matches(DOM_SELECTORS.SETTINGS_LINK) || !!el.querySelector(DOM_SELECTORS.SETTINGS_LINK);
+
+// The sidebar mixes AI Mode controls (new thread, thread history, shared links) with
+// the Search settings menu, which may be the only way to reach settings on that layout.
+// Walk down towards the settings links, hiding every branch with controls but no settings
+// links, until reaching the settings menu button; then hide the non-settings menu entries
+const hideAiModeSidebar = (sidebar) => {
+  if (!holdsSettings(sidebar)) {
+    sidebar.style.display = CSS_VALUES.HIDDEN;
+    return;
+  }
+
+  let el = sidebar;
+  while (el) {
+    const children = [...el.children];
+    // Reached the settings button (the one control that opens a menu) and its menu
+    if (children.some((child) => child.matches(DOM_SELECTORS.MENU_BUTTON))) break;
+
+    children.forEach((child) => {
+      const hasControls =
+        child.matches(DOM_SELECTORS.CONTROL) || child.querySelector(DOM_SELECTORS.CONTROL);
+      if (hasControls && !holdsSettings(child)) child.style.display = CSS_VALUES.HIDDEN;
+    });
+    el = children.find(holdsSettings);
+  }
+
+  sidebar.querySelectorAll('[role="listitem"]').forEach((item) => {
+    if (!holdsSettings(item)) item.style.display = CSS_VALUES.HIDDEN;
+  });
+};
+
 const observer = new MutationObserver(() => {
   // each time there's a mutation in the document see if there's an ai overview to hide
   const mainBody =
@@ -301,6 +340,9 @@ const observer = new MutationObserver(() => {
   getAiModeTabs().forEach((tab) => {
     tab.style.display = CSS_VALUES.HIDDEN;
   });
+
+  // Hide the AI parts of the AI Mode sidebar, keeping its Search settings menu
+  document.querySelectorAll(DOM_SELECTORS.AI_MODE_SIDEBAR).forEach(hideAiModeSidebar);
 });
 
 observer.observe(document, {
