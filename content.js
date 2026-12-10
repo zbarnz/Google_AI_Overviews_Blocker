@@ -26,10 +26,9 @@ const DOM_SELECTORS = {
   HEADER_TABS: "div#hdtb-sc > div",
   MAIN_ELEMENT: '[role="main"]',
   TABS_LIST: '[role="list"]',
-  // Result title links, and anything inside the spelling correction box ("Did you mean",
-  // "These are results for"). The box (#oFNiHe) is on every page but empty unless Google
-  // shows a correction
-  NON_AI_CONTENT: 'a[href] h3, #oFNiHe *',
+  // Result title links, and the spelling correction links: "Did you mean" and
+  // "These are results for" link with spell=1, "Search instead for" with nfpr=1
+  NON_AI_CONTENT: 'a[href] h3, a[href*="spell=1"], a[href*="nfpr=1"]',
   // People Also Ask section (data-initq holds the search) and its questions
   PEOPLE_ALSO_ASK: "[data-initq], div.related-question-pair",
   // Every Things to Know section has a title, but only non-AI sections have content
@@ -44,6 +43,9 @@ const CSS_VALUES = {
   MAIN_MARGIN: "24px",
 };
 
+// Marks AI blocks hidden by this extension so they can be shown again
+const HIDDEN_ATTR = "data-aiob-hidden";
+
 // Tab patterns
 const TAB_PATTERNS = {
   AI_MODE: /^AI Mode$/i,
@@ -56,6 +58,12 @@ const AI_MODE_SELECTORS = {
   TAB: '[role="listitem"]',
 };
 const AI_MODE_UDM = "50";
+
+// Results column, never hide this or anything containing it
+const RESULTS_AREA_SELECTOR = "#center_col, #search, #rso";
+
+const hidesResults = (el) =>
+  el.matches(RESULTS_AREA_SELECTOR) || !!el.querySelector(RESULTS_AREA_SELECTOR);
 
 // For each matching heading, check both possible div containers
 function getAiContainerParent(startEl) {
@@ -74,14 +82,14 @@ function getAiContainerParent(startEl) {
       return el;
     }
 
-    // Google sometimes wraps the AI overview together with non-AI content (organic
-    // results, the "Did you mean" spelling correction), so stop below any parent
-    // that also holds some
+    // Google sometimes wraps the AI overview together with non-AI content (the results
+    // area, whose titles may not have loaded yet, or the "Did you mean" spelling
+    // correction), so stop below any parent that also holds some
+    const nonAiContent = `${RESULTS_AREA_SELECTOR}, ${DOM_SELECTORS.NON_AI_CONTENT}`;
     const holdsNonAiContent = [...parent.children].some(
       (child) =>
         child !== el &&
-        (child.matches(DOM_SELECTORS.NON_AI_CONTENT) ||
-          child.querySelector(DOM_SELECTORS.NON_AI_CONTENT)),
+        (child.matches(nonAiContent) || child.querySelector(nonAiContent)),
     );
     if (holdsNonAiContent) return el;
 
@@ -146,7 +154,24 @@ const getAiOverviewTitleBlocks = (mainBody) => {
     )
     .map(getAiContainerParent)
     // Only boxes above the results, never #rso or anything containing it
-    .filter((block) => block.parentElement?.id === "rcnt" && !block.querySelector("#rso"));
+    .filter((block) => block.parentElement?.id === "rcnt" && !hidesResults(block));
+};
+
+// Save the original inline display so it can be restored (some wrappers use display: contents)
+const hideAiBlock = (el) => {
+  if (!el.hasAttribute(HIDDEN_ATTR)) el.setAttribute(HIDDEN_ATTR, el.style.display);
+  el.style.display = CSS_VALUES.HIDDEN;
+};
+
+// The page loads in pieces, so a block hidden before the results arrived
+// may turn out to wrap them; show it again and let this pass pick a smaller block
+const restoreBlocksWithResults = () => {
+  document.querySelectorAll(`[${HIDDEN_ATTR}]`).forEach((el) => {
+    if (hidesResults(el) || el.querySelector("a[href] h3")) {
+      el.style.display = el.getAttribute(HIDDEN_ATTR);
+      el.removeAttribute(HIDDEN_ATTR);
+    }
+  });
 };
 
 const getThingsToKnow = () => {
@@ -218,13 +243,13 @@ const observer = new MutationObserver(() => {
     document.querySelector(DOM_SELECTORS.MAIN_BODY) ||
     document.querySelector(DOM_SELECTORS.MAIN_BODY_MOBILE);
 
+  restoreBlocksWithResults();
+
   const aiOverview = getAiOverview(mainBody);
 
   // Hide AI overview
-  if (aiOverview) aiOverview.style.display = CSS_VALUES.HIDDEN;
-  getAiOverviewTitleBlocks(mainBody).forEach((block) => {
-    block.style.display = CSS_VALUES.HIDDEN;
-  });
+  if (aiOverview && !hidesResults(aiOverview)) hideAiBlock(aiOverview);
+  getAiOverviewTitleBlocks(mainBody).forEach(hideAiBlock);
 
   // Restore padding after header tabs
   const headerTabs = document.querySelector(DOM_SELECTORS.HEADER_TABS);
