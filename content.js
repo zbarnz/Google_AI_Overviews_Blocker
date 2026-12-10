@@ -61,6 +61,29 @@ const AI_MODE_SELECTORS = {
 };
 const AI_MODE_UDM = "50";
 
+// AI controls in the search box: the AI Mode button, and the "+" button (add files,
+// tools, select a model), which is the only control there that opens a menu
+const SEARCH_BOX_SELECTORS = {
+  FORM: 'form[role="search"]',
+  AI_MODE_BUTTON: "button",
+  MENU_BUTTON: '[role="button"][aria-expanded][aria-controls]',
+  SEARCH_FIELD: '[role="combobox"], textarea[name="q"], input[name="q"]',
+  CONTROL: 'a[href], button, [role="button"]',
+};
+
+// Google rewrites the search box controls' inline styles as the user types, which would
+// undo an inline display: none, so these are marked and hidden by a stylesheet rule instead
+const HIDDEN_CONTROL_ATTR = "data-aiob-hidden-control";
+// The "+" button's slot at the start of the search box; Google drops the box's usual 20px
+// inner padding when it's there, so the slot is emptied and kept as that padding instead
+const PLUS_SLOT_ATTR = "data-aiob-plus-slot";
+const hiddenControlStyle = document.createElement("style");
+hiddenControlStyle.textContent = `
+  [${HIDDEN_CONTROL_ATTR}], [${PLUS_SLOT_ATTR}] > * { display: none !important; }
+  [${PLUS_SLOT_ATTR}] { display: block !important; flex: none !important; width: 20px !important; }
+`;
+(document.head || document.documentElement).appendChild(hiddenControlStyle);
+
 // Results column, never hide this or anything containing it
 const RESULTS_AREA_SELECTOR = "#center_col, #search, #rso";
 
@@ -287,6 +310,78 @@ const getAiModeTabs = () => {
   return [...tabs];
 };
 
+const isAiModePage = () =>
+  new URLSearchParams(window.location.search).get("udm") === AI_MODE_UDM;
+
+// The AI Mode button in the search box has no link target, so match it by label. The
+// AI Mode tab links carry the label in the page's language, with English as a fallback
+const getSearchBoxAiModeButtons = (form) => {
+  const aiModeLabels = new Set();
+  for (const link of document.querySelectorAll(AI_MODE_SELECTORS.LINK)) {
+    const label = link.textContent.trim();
+    if (label && isAiModeLink(link)) aiModeLabels.add(label);
+  }
+
+  return [...form.querySelectorAll(SEARCH_BOX_SELECTORS.AI_MODE_BUTTON)].filter((button) => {
+    const label = (button.getAttribute("aria-label") || button.textContent).trim();
+    return aiModeLabels.has(label) || TAB_PATTERNS.AI_MODE.test(label);
+  });
+};
+
+// The "+" button: only when exactly one control in the search box opens a menu and it
+// sits before the search field, so other popup buttons are never mistaken for it
+const getPlusButton = (form) => {
+  const candidates = form.querySelectorAll(SEARCH_BOX_SELECTORS.MENU_BUTTON);
+  const field = form.querySelector(SEARCH_BOX_SELECTORS.SEARCH_FIELD);
+  if (candidates.length !== 1 || !field) return null;
+
+  const [plusButton] = candidates;
+  const isBeforeField = plusButton.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING;
+  return isBeforeField ? plusButton : null;
+};
+
+// The "+" button's whole slot: the largest wrapper below the row holding the search field.
+// Only if it holds nothing but the button and its menu; otherwise null
+const getPlusSlot = (plusButton, form) => {
+  let slot = plusButton;
+  while (
+    slot.parentElement &&
+    slot.parentElement !== form &&
+    !slot.parentElement.querySelector(SEARCH_BOX_SELECTORS.SEARCH_FIELD)
+  ) {
+    slot = slot.parentElement;
+  }
+  if (slot === plusButton || slot.parentElement === form) return null;
+
+  const menu = document.getElementById(plusButton.getAttribute("aria-controls"));
+  const holdsOtherControls = [...slot.querySelectorAll(SEARCH_BOX_SELECTORS.CONTROL)].some(
+    (control) => !plusButton.contains(control) && !menu?.contains(control),
+  );
+  return holdsOtherControls ? null : slot;
+};
+
+// Re-checked on every pass: marks on anything that no longer qualifies are removed,
+// so a change in Google's layout shows the controls again instead of hiding them for good
+const hideSearchBoxAi = () => {
+  const form = document.querySelector(SEARCH_BOX_SELECTORS.FORM);
+  // Leave AI Mode's own search box alone when the user is in AI Mode
+  if (!form || isAiModePage()) return;
+
+  const plusButton = getPlusButton(form);
+  const plusSlot = plusButton && getPlusSlot(plusButton, form);
+  const hidden = new Set([...getSearchBoxAiModeButtons(form), plusButton].filter(Boolean));
+
+  form.querySelectorAll(`[${HIDDEN_CONTROL_ATTR}]`).forEach((el) => {
+    if (!hidden.has(el)) el.removeAttribute(HIDDEN_CONTROL_ATTR);
+  });
+  form.querySelectorAll(`[${PLUS_SLOT_ATTR}]`).forEach((el) => {
+    if (el !== plusSlot) el.removeAttribute(PLUS_SLOT_ATTR);
+  });
+
+  hidden.forEach((el) => el.setAttribute(HIDDEN_CONTROL_ATTR, ""));
+  plusSlot?.setAttribute(PLUS_SLOT_ATTR, "");
+};
+
 const observer = new MutationObserver(() => {
   // each time there's a mutation in the document see if there's an ai overview to hide
   const mainBody =
@@ -331,6 +426,9 @@ const observer = new MutationObserver(() => {
   getAiModeTabs().forEach((tab) => {
     tab.style.display = CSS_VALUES.HIDDEN;
   });
+
+  // Hide the AI Mode and "+" buttons in the search box
+  hideSearchBoxAi();
 });
 
 observer.observe(document, {
