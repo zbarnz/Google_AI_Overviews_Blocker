@@ -26,6 +26,10 @@ const DOM_SELECTORS = {
   HEADER_TABS: "div#hdtb-sc > div",
   MAIN_ELEMENT: '[role="main"]',
   TABS_LIST: '[role="list"]',
+  // AI Mode's sidebar on the left (new thread, thread history; a descriptive class, not a
+  // generated one). It also holds a Search settings gear, but that's still reachable at
+  // google.com/preferences, and a rail kept just for the gear would be mostly empty
+  AI_MODE_SIDEBAR: ".aim-lhs-panel-container",
   // Result title links, and the spelling correction links: "Did you mean" and
   // "These are results for" link with spell=1, "Search instead for" with nfpr=1
   NON_AI_CONTENT: 'a[href] h3, a[href*="spell=1"], a[href*="nfpr=1"]',
@@ -81,6 +85,7 @@ const hiddenControlStyle = document.createElement("style");
 hiddenControlStyle.textContent = `
   [${HIDDEN_CONTROL_ATTR}], [${PLUS_SLOT_ATTR}] > * { display: none !important; }
   [${PLUS_SLOT_ATTR}] { display: block !important; flex: none !important; width: 20px !important; }
+  ${DOM_SELECTORS.AI_MODE_SIDEBAR} { display: none !important; }
 `;
 (document.head || document.documentElement).appendChild(hiddenControlStyle);
 
