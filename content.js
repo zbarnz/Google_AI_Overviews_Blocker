@@ -26,6 +26,9 @@ const DOM_SELECTORS = {
   HEADER_TABS: "div#hdtb-sc > div",
   MAIN_ELEMENT: '[role="main"]',
   TABS_LIST: '[role="list"]',
+  // Result title links, and the spelling correction links: "Did you mean" and
+  // "These are results for" link with spell=1, "Search instead for" with nfpr=1
+  NON_AI_CONTENT: 'a[href] h3, a[href*="spell=1"], a[href*="nfpr=1"]',
   // People Also Ask section (data-initq holds the search) and its questions
   PEOPLE_ALSO_ASK: "[data-initq], div.related-question-pair",
   // Every Things to Know section has a title, but only non-AI sections have content
@@ -79,15 +82,16 @@ function getAiContainerParent(startEl) {
       return el;
     }
 
-    // Google sometimes wraps the AI overview together with the organic results,
-    // so stop below any parent that also holds the results (titles may not have loaded yet)
-    const holdsOtherResults = [...parent.children].some(
+    // Google sometimes wraps the AI overview together with non-AI content (the results
+    // area, whose titles may not have loaded yet, or the "Did you mean" spelling
+    // correction), so stop below any parent that also holds some
+    const nonAiContent = `${RESULTS_AREA_SELECTOR}, ${DOM_SELECTORS.NON_AI_CONTENT}`;
+    const holdsNonAiContent = [...parent.children].some(
       (child) =>
         child !== el &&
-        (child.matches(RESULTS_AREA_SELECTOR) ||
-          child.querySelector(`${RESULTS_AREA_SELECTOR}, a[href] h3`)),
+        (child.matches(nonAiContent) || child.querySelector(nonAiContent)),
     );
-    if (holdsOtherResults) return el;
+    if (holdsNonAiContent) return el;
 
     el = parent;
   }
