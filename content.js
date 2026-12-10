@@ -159,6 +159,35 @@ const getAiOverviewTitleBlocks = (mainBody) => {
     .filter((block) => block.parentElement?.id === "rcnt" && !hidesResults(block));
 };
 
+// Some panels carry an "AI Overview" label above non-AI content (e.g. the whole-page panel
+// for places), so no box can be hidden without the content; hide just the label, along
+// with its icon (anything around it with no text of its own). Only headings that are
+// exactly the label, never ones that merely mention it
+const getStrayAiOverviewLabels = (mainBody) => {
+  if (!mainBody) return [];
+
+  return [...mainBody.querySelectorAll('[role="heading"]')]
+    .filter((heading) => {
+      if (heading.closest(`[${HIDDEN_ATTR}]`)) return false;
+      const label = heading.textContent.trim();
+      return AI_OVERVIEW_PATTERNS.some(
+        (pattern) => pattern.test(label) && label.replace(pattern, "").trim() === "",
+      );
+    })
+    .map((heading) => {
+      const label = heading.textContent.trim();
+      let el = heading;
+      while (
+        el.parentElement &&
+        el.parentElement !== mainBody &&
+        el.parentElement.textContent.trim() === label
+      ) {
+        el = el.parentElement;
+      }
+      return el;
+    });
+};
+
 // Save the original inline display so it can be restored (some wrappers use display: contents)
 const hideAiBlock = (el) => {
   if (!el.hasAttribute(HIDDEN_ATTR)) el.setAttribute(HIDDEN_ATTR, el.style.display);
@@ -271,6 +300,7 @@ const observer = new MutationObserver(() => {
   // Hide AI overview
   if (aiOverview && !hidesResults(aiOverview)) hideAiBlock(aiOverview);
   getAiOverviewTitleBlocks(mainBody).forEach(hideAiBlock);
+  getStrayAiOverviewLabels(mainBody).forEach(hideAiBlock);
 
   // Restore padding after header tabs
   const headerTabs = document.querySelector(DOM_SELECTORS.HEADER_TABS);
