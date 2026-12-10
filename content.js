@@ -45,6 +45,8 @@ const CSS_VALUES = {
 
 // Marks AI blocks hidden by this extension so they can be shown again
 const HIDDEN_ATTR = "data-aiob-hidden";
+// Marks result wrappers hidden because everything in them is hidden (see syncResultWrapper)
+const EMPTY_WRAPPER_ATTR = "data-aiob-empty";
 
 // Tab patterns
 const TAB_PATTERNS = {
@@ -163,6 +165,25 @@ const hideAiBlock = (el) => {
   el.style.display = CSS_VALUES.HIDDEN;
 };
 
+// A result block's wrapper (the #rso child) keeps its margin when everything in it
+// is hidden, which pushes the results down; hide it while it holds nothing visible
+// and show it again once it does
+const syncResultWrapper = (block) => {
+  const wrapper = block.parentElement;
+  if (wrapper?.parentElement?.id !== "rso") return;
+
+  const isEmpty = [...wrapper.children].every(
+    (child) => getComputedStyle(child).display === CSS_VALUES.HIDDEN,
+  );
+  if (isEmpty && !wrapper.hasAttribute(EMPTY_WRAPPER_ATTR)) {
+    wrapper.setAttribute(EMPTY_WRAPPER_ATTR, wrapper.style.display);
+    wrapper.style.display = CSS_VALUES.HIDDEN;
+  } else if (!isEmpty && wrapper.hasAttribute(EMPTY_WRAPPER_ATTR)) {
+    wrapper.style.display = wrapper.getAttribute(EMPTY_WRAPPER_ATTR);
+    wrapper.removeAttribute(EMPTY_WRAPPER_ATTR);
+  }
+};
+
 // The page loads in pieces, so a block hidden before the results arrived
 // may turn out to wrap them; show it again and let this pass pick a smaller block
 const restoreBlocksWithResults = () => {
@@ -264,12 +285,17 @@ const observer = new MutationObserver(() => {
 
   // Hide "People also ask"; its answers are AI Overviews
   document.querySelectorAll(DOM_SELECTORS.PEOPLE_ALSO_ASK).forEach((el) => {
-    (getResultBlock(el) || el).style.display = CSS_VALUES.HIDDEN;
+    const block = getResultBlock(el) || el;
+    block.style.display = CSS_VALUES.HIDDEN;
+    syncResultWrapper(block);
   });
 
   // Hide Things to Know
   const thingsToKnow = getThingsToKnow();
-  if (thingsToKnow) hideThingsToKnow(thingsToKnow);
+  if (thingsToKnow) {
+    hideThingsToKnow(thingsToKnow);
+    syncResultWrapper(thingsToKnow);
+  }
 
   // Hide AI Mode tab
   getAiModeTabs().forEach((tab) => {
