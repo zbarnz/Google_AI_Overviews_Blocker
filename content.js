@@ -141,9 +141,12 @@ function getResultBlock(startEl) {
 const getAiOverview = (mainBody) => {
   if (!mainBody) return null;
 
+  // The overview usually loads separately (folsrch), but some pages (e.g. Firefox's
+  // built-in search, client=firefox-b-*) render it inline, so also look for its content
   const inner =
     mainBody.querySelector('[data-async-type="folsrch"]') ||
-    mainBody.querySelector('[id^="folsrch"]');
+    mainBody.querySelector('[id^="folsrch"]') ||
+    mainBody.querySelector('[data-subtree="aimc"]');
 
   if (inner) {
     const block = getAiContainerParent(inner);
